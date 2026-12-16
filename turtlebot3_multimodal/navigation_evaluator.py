@@ -137,7 +137,7 @@ class NavigationEvaluator(Node):
         return False
 
     def _on_feedback(self, message) -> None:
-        self.recoveries = max(self.recoveries, int(message.feedback.number_of_recoveries))
+        self.recoveries = max(self.recoveries, message.feedback.number_of_recoveries)
 
 
 def _write_results(
@@ -226,7 +226,7 @@ def main(args: list[str] | None = None) -> None:
             {
                 "goal_tolerance_m": arguments.goal_tolerance,
                 "goal_within_tolerance": (
-                    float(metrics["final_position_error_m"]) <= arguments.goal_tolerance
+                    metrics["final_position_error_m"] <= arguments.goal_tolerance
                 ),
                 "map_resolution_m": evaluator.map_resolution_m,
                 "map_width_cells": evaluator.map_width,

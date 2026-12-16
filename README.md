@@ -1,36 +1,85 @@
-# Safe Multimodal TurtleBot3
+# LLM-TurtleBot3
 
-## Project timeline and provenance
+A ROS 2 Humble command and safety layer for TurtleBot3 that translates LLM,
+gesture, voice, or keyboard inputs into a strict JSON motion protocol. It
+replaces arbitrary code execution and blocking motion loops with an allowlisted
+command parser, a non-blocking velocity state machine, a watchdog, latched
+emergency stop services, and headless Gazebo/SLAM/Nav2 evaluation.
 
-| Milestone | Date | Scope |
-|---|---|---|
-| Coursework experience | Nov 2024 | I completed TurtleBot3/ROS 2 coursework covering robot commands, model setup, and sensor-data processing. |
-| Public implementation and extension | Aug 2026 | I independently rewrote and expanded the project with a constrained command protocol, safety controls, tests, and Gazebo/Nav2 validation. |
+## Architecture
 
-The repository builds on my dated coursework while making the later engineering work explicit; all public code, tests, and validation artifacts were prepared for this release.
+```mermaid
+flowchart LR
+    A[Gesture / Voice / LLM / Keyboard] --> B[Strict JSON parser]
+    B --> C[Allowlist and numeric limits]
+    C --> D[Non-blocking MotionExecutor]
+    D --> E[ROS 2 /cmd_vel]
+    G[Gazebo / SLAM Toolbox / Nav2] --> E
+    F[Watchdog / emergency-stop service] --> D
+```
 
-A ROS 2 Humble command layer for TurtleBot3 that converts gesture, voice, LLM,
-keyboard, or test inputs into a strict JSON motion protocol. This upgrade keeps
-the original course-project history while replacing arbitrary Python execution,
-blocking motion loops, and hard-coded network addresses.
+- **Command protocol (`turtlebot3_multimodal/commands.py`)**: accepts JSON only
+  with a declared `source` (`gesture`, `voice`, `llm`, `keyboard`, `test`) and
+  allowlisted actions (`forward`, `backward`, `left`, `right`, `stop`) bounded
+  by configurable distance, angle, and sequence-length limits.
+- **Motion executor (`turtlebot3_multimodal/executor.py`)**: ROS-independent
+  timer-driven state machine with bounded linear/angular velocities, watchdog
+  timeout, clock-regression guard, and latched emergency stop.
+- **ROS 2 node (`turtlebot3_multimodal/ros_node.py`)**: subscribes to
+  `/turtlebot3/command`, publishes `geometry_msgs/Twist` to `/cmd_vel`, exposes
+  `/turtlebot3/emergency_stop` and `/turtlebot3/reset_stop` (`std_srvs/Trigger`),
+  and loads limits from `config/safety.yaml`.
+- **Navigation evaluation (`turtlebot3_multimodal/navigation_evaluator.py`)**:
+  drives a TurtleBot3 Waffle in headless Gazebo with online SLAM Toolbox and
+  Nav2 `NavigateToPose`, recording odometry, map coverage, and summary metrics.
 
-> **My contribution and validation boundary:** I implemented the strict JSON
-> protocol, validation, non-blocking motion state machine, watchdog, emergency
-> stop, tests, and Gazebo/Nav2 evaluation in the public version. These components
-> are validated in software; current physical TurtleBot3, camera, microphone,
-> gesture-model, speech-API, and cloud-LLM testing are outside the documented
-> scope.
+### Command format
 
-## Phase 1 scope
+```json
+{"source":"llm","commands":[{"action":"forward","value":0.5},{"action":"left","value":90},{"action":"stop"}]}
+```
 
-- JSON command protocol shared by gesture, voice, LLM, keyboard, and tests.
-- Whitelisted forward/backward/left/right/stop actions with distance and angle limits.
-- Non-blocking velocity state machine, watchdog, latched emergency stop, and stop-on-exit.
-- ROS 2 topics/services and configurable safety parameters.
-- Offline square replay and adversarial-input rejection metrics.
-- Python and ROS 2 Humble tests plus GitHub Actions.
+## Quick Start
 
-## Quantitative offline result
+### Python tests and offline evaluation
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
+scripts/verify_python.sh
+```
+
+### ROS 2 Humble controller
+
+```bash
+scripts/verify_ros2.sh
+source install/setup.bash
+ros2 launch turtlebot3_multimodal safe_controller.launch.py
+```
+
+Send a command or trigger the latched emergency stop:
+
+```bash
+ros2 topic pub --once /turtlebot3/command std_msgs/msg/String \
+  "{data: '{\"source\":\"keyboard\",\"commands\":[{\"action\":\"stop\"}]}' }"
+ros2 service call /turtlebot3/emergency_stop std_srvs/srv/Trigger
+```
+
+### Headless Gazebo, SLAM Toolbox, and Nav2 evaluation
+
+```bash
+scripts/navigation_smoke.sh results/navigation
+```
+
+See [docs/navigation.md](docs/navigation.md) for apt dependencies and launch arguments.
+
+## Results
+
+### Offline command & safety evaluation
+
+The offline harness runs the same parser and `MotionExecutor` used by the ROS 2
+node on a 0.5 m square sequence and a set of malformed/code-injection payloads:
 
 | Metric | Result |
 |---|---:|
@@ -42,27 +91,16 @@ blocking motion loops, and hard-coded network addresses.
 
 ![Offline square replay](results/figures/offline_square_trajectory.png)
 
-The square replay is a deterministic kinematic software evaluation, not a
-physical odometry measurement. ROS 2 Humble integration was exercised with a
-real node graph: a valid command produced 0.22 m/s on `/cmd_vel`, the emergency
-stop service succeeded, and the next observed command was zero linear and
-angular velocity.
+In ROS 2 Humble smoke testing (`scripts/ros_smoke.sh`), a valid forward command
+produces `0.22 m/s` on `/cmd_vel`, `/turtlebot3/emergency_stop` latches cleanly,
+and the subsequent velocity command drops to zero linear and angular speed.
 
-## Phase 2 navigation simulation
+### Gazebo + SLAM Toolbox + Nav2 navigation
 
-The official TurtleBot3 Waffle Gazebo model now runs with online SLAM Toolbox
-mapping and Nav2 `NavigateToPose`. A reproducible headless evaluation records
-odometry, action outcome, path length, speed limits, recoveries, endpoint error,
-and a trajectory plot under `results/navigation/`.
+Representative headless run targeting `(-1.2, -0.5)` in the `map` frame
+(raw odometry, metrics, occupancy map, and plot are stored in `results/navigation/`):
 
-```bash
-scripts/navigation_smoke.sh results/navigation
-```
-
-See [the navigation evaluation](docs/navigation.md) for dependencies, launch
-arguments, interpretation, and limitations.
-
-| Representative headless run | Result |
+| Metric | Result |
 |---|---:|
 | Nav2 action outcome | **Succeeded** |
 | Navigation + settling duration | 8.17 s |
@@ -74,67 +112,21 @@ arguments, interpretation, and limitations.
 
 ![Gazebo navigation trajectory](results/navigation/navigation_trajectory.png)
 
-The table is one measured software-simulation run; small scheduling-dependent
-variation is expected. Raw odometry, metrics, the occupancy map, and the figure
-are committed under `results/navigation/`.
+## Documentation
 
-## Architecture
+- [Architecture](docs/architecture.md) — separation of untrusted input parsing, motion execution, and ROS 2 I/O
+- [Safety model](docs/safety.md) — parser rules, velocity bounds, watchdog, and emergency-stop behavior
+- [Navigation evaluation](docs/navigation.md) — Gazebo Classic, SLAM Toolbox, and Nav2 setup and metrics
+- [Legacy migration](docs/migration.md) — mapping from the original course prototype to `turtlebot3_multimodal/`
 
-```mermaid
-flowchart LR
-    A[Gesture / Voice / LLM / Keyboard] --> B[Strict JSON parser]
-    B --> C[Whitelist and numeric limits]
-    C --> D[Non-blocking MotionExecutor]
-    D --> E[ROS 2 /cmd_vel]
-    G[Gazebo / SLAM Toolbox / Nav2] --> E
-    F[Watchdog / emergency-stop service] --> D
-```
+## Limitations
 
-## Command example
+- Tested in Python and ROS 2 / Gazebo simulation only; physical TurtleBot3 hardware, camera/microphone capture, and live cloud-LLM API calls are not included in this test suite.
+- Open-loop duration commands in `MotionExecutor` do not compensate for wheel slip or odometry drift.
+- Gazebo/Nav2 timing and final pose error vary slightly with simulator scheduling.
+- Software safety checks reduce risk but do not replace a physical e-stop or certified safety controller.
 
-```json
-{"source":"llm","commands":[{"action":"forward","value":0.5},{"action":"left","value":90},{"action":"stop"}]}
-```
+## Credits
 
-## Python verification
-
-```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e '.[dev]'
-scripts/verify_python.sh
-```
-
-## ROS 2 Humble
-
-```bash
-scripts/verify_ros2.sh
-source install/setup.bash
-ros2 launch turtlebot3_multimodal safe_controller.launch.py
-```
-
-Publish a structured stop command or use the latched emergency-stop service:
-
-```bash
-ros2 topic pub --once /turtlebot3/command std_msgs/msg/String \
-  "{data: '{\"source\":\"keyboard\",\"commands\":[{\"action\":\"stop\"}]}' }"
-ros2 service call /turtlebot3/emergency_stop std_srvs/srv/Trigger
-```
-
-See [the safety model](docs/safety.md) and [legacy migration](docs/migration.md)
-before using a physical robot.
-
-## Current limits
-
-- No current TurtleBot3 hardware or actuator validation.
-- Gazebo, SLAM, Nav2, and obstacle avoidance are synthetic simulation only.
-- Navigation results can vary slightly with simulator and executor scheduling.
-- No camera, microphone, gesture model, speech API, or cloud LLM integration yet.
-- Open-loop duration commands do not compensate for wheel slip or odometry error.
-- The software protections are not a certified safety system.
-
-## Original contributors
-
-The initial course prototype was created by [@pgq18](https://github.com/pgq18)
-and [@FengDK666](https://github.com/FengDK666). The repository history preserves
-that work and attribution.
+Built on an initial TurtleBot3 course prototype by [@pgq18](https://github.com/pgq18)
+and [@FengDK666](https://github.com/FengDK666).

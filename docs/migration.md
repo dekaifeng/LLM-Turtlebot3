@@ -13,7 +13,7 @@ text-to-`exec` control interface. New work belongs in `turtlebot3_multimodal/`.
 | model-generated Python | model-generated JSON only |
 | no emergency-stop state | latched stop/reset services and watchdog |
 
-The previous MediaPipe task file and legacy scripts remain recoverable from the
-`main` branch and repository history but are removed from this upgrade branch.
-The task model is not required by the safe core; a later perception phase will
-use a documented download and checksum workflow instead of committing binaries.
+The previous MediaPipe task file and legacy scripts remain in the repository
+history but are not part of `turtlebot3_multimodal/`. Future perception adapters
+should use a documented download-and-checksum step instead of committing model
+binaries.
