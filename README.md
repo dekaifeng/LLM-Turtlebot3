@@ -25,6 +25,10 @@ flowchart LR
 - **Motion executor (`turtlebot3_multimodal/executor.py`)**: ROS-independent
   timer-driven state machine with bounded linear/angular velocities, watchdog
   timeout, clock-regression guard, and latched emergency stop.
+- **CBF safety filter (`turtlebot3_multimodal/cbf_filter.py`)**: 2D unicycle
+  lookahead-point Control Barrier Function quadratic-program filter that keeps
+  nominal velocities unchanged in free space while braking or steering to
+  enforce obstacle clearance within `SafetyLimits`.
 - **ROS 2 node (`turtlebot3_multimodal/ros_node.py`)**: subscribes to
   `/turtlebot3/command`, publishes `geometry_msgs/Twist` to `/cmd_vel`, exposes
   `/turtlebot3/emergency_stop` and `/turtlebot3/reset_stop` (`std_srvs/Trigger`),
@@ -94,6 +98,30 @@ node on a 0.5 m square sequence and a set of malformed/code-injection payloads:
 In ROS 2 Humble smoke testing (`scripts/ros_smoke.sh`), a valid forward command
 produces `0.22 m/s` on `/cmd_vel`, `/turtlebot3/emergency_stop` latches cleanly,
 and the subsequent velocity command drops to zero linear and angular speed.
+
+### Control Barrier Function (CBF) velocity safety filter
+
+Schema validation and velocity clamping alone cannot prevent geometrically
+unsafe commands (such as a schema-valid forward dash into a wall or a drifting
+corridor traversal). `CBFVelocityFilter` solves an exact 2-variable QP over
+`(v, ω)` subject to lookahead-point barrier constraints
+`ḣ_i(v, ω) + α h_i ≥ 0` and box velocity limits.
+
+Run the 5-scenario obstacle-proximity and adversarial benchmark (head-on
+obstacle, narrow corridor, adversarial wall dash, cornering near obstacle, and
+multi-obstacle slalom):
+
+```bash
+python -m turtlebot3_multimodal.cbf_benchmark
+```
+
+| Controller | Collision rate | Worst min clearance | Mean min clearance | CBF intervention rate | Far-field nominal preservation |
+|---|---:|---:|---:|---:|---:|
+| Raw command | 5 / 5 (100.0%) | -0.280 m | -0.216 m | 0.0% | 100.0% |
+| Schema + velocity limits | 5 / 5 (100.0%) | -0.280 m | -0.214 m | 0.0% | 100.0% |
+| Schema + CBF safety filter | **0 / 5 (0.0%)** | **+0.170 m** | **+0.197 m** | 42.0% | **100.0%** |
+
+![CBF velocity safety filter trajectories and clearance](results/figures/cbf_safety_filter.png)
 
 ### Gazebo + SLAM Toolbox + Nav2 navigation
 
