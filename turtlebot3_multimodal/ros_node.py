@@ -24,15 +24,14 @@ class SafeCommandNode(Node):
         self.declare_parameter("max_linear_mps", 0.22)
         self.declare_parameter("max_angular_rps", 1.5)
         self.declare_parameter("watchdog_timeout_s", 0.5)
-        limits = SafetyLimits(
+        self._limits = SafetyLimits(
             max_distance_m=float(self.get_parameter("max_distance_m").value),
             max_angle_deg=float(self.get_parameter("max_angle_deg").value),
             max_linear_mps=float(self.get_parameter("max_linear_mps").value),
             max_angular_rps=float(self.get_parameter("max_angular_rps").value),
             watchdog_timeout_s=float(self.get_parameter("watchdog_timeout_s").value),
         )
-        self._limits = limits
-        self._executor = MotionExecutor(limits)
+        self._executor = MotionExecutor(self._limits)
         self._publisher = self.create_publisher(Twist, "/cmd_vel", 10)
         self.create_subscription(String, "/turtlebot3/command", self._on_command, 10)
         self.create_service(Trigger, "/turtlebot3/emergency_stop", self._on_stop)
@@ -60,15 +59,16 @@ class SafeCommandNode(Node):
         now_s = self.get_clock().now().nanoseconds / 1e9
         self._publish(self._executor.tick(now_s))
 
-    def _on_stop(self, request: Trigger.Request, response: Trigger.Response) -> Trigger.Response:
-        del request
+    def publish_stop(self) -> None:
+        self._publish(Velocity())
+
+    def _on_stop(self, _request: Trigger.Request, response: Trigger.Response) -> Trigger.Response:
         self._publish(self._executor.emergency_stop())
         response.success = True
         response.message = "emergency stop latched"
         return response
 
-    def _on_reset(self, request: Trigger.Request, response: Trigger.Response) -> Trigger.Response:
-        del request
+    def _on_reset(self, _request: Trigger.Request, response: Trigger.Response) -> Trigger.Response:
         self._executor.reset_emergency_stop()
         response.success = True
         response.message = "emergency stop reset"
@@ -83,6 +83,6 @@ def main(args=None) -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        node._publish(Velocity())
+        node.publish_stop()
         node.destroy_node()
         rclpy.shutdown()

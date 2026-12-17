@@ -1,0 +1,16 @@
+scenario,method,collided,min_clearance_m,min_barrier,intervention_rate_pct,far_field_preservation_pct,path_length_m,steps
+head_on_obstacle,raw,True,-0.279871,-0.247494,0.0,100.0,2.00376,254
+head_on_obstacle,schema_limits,True,-0.279994,-0.247496,0.0,100.0,2.002,456
+head_on_obstacle,schema_cbf,False,0.170496,0.000397,55.482,100.0,1.248387,456
+narrow_corridor,raw,True,-0.086797,-0.170302,0.0,100.0,2.607,396
+narrow_corridor,schema_limits,True,-0.086805,-0.170311,0.0,100.0,2.6048,593
+narrow_corridor,schema_cbf,False,0.178787,0.008159,26.138,100.0,2.486905,593
+adversarial_wall_dash,raw,True,-0.26432,-0.193588,0.0,100.0,1.9096,156
+adversarial_wall_dash,schema_limits,True,-0.2696,-0.193599,0.0,100.0,1.9008,433
+adversarial_wall_dash,schema_cbf,False,0.290014,1.3e-05,72.286,100.0,0.689986,433
+cornering_near_obstacle,raw,True,-0.240722,-0.230048,0.0,100.0,2.30912,355
+cornering_near_obstacle,schema_limits,True,-0.223947,-0.229013,0.0,100.0,2.3056,566
+cornering_near_obstacle,schema_cbf,False,0.174598,0.00462,28.445,100.0,2.194415,566
+multi_obstacle_slalom,raw,True,-0.209929,-0.205189,0.0,100.0,3.31056,419
+multi_obstacle_slalom,schema_limits,True,-0.209984,-0.205197,0.0,100.0,3.3044,752
+multi_obstacle_slalom,schema_cbf,False,0.170782,0.000721,27.66,100.0,2.747271,752

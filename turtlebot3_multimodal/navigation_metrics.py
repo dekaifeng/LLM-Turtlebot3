@@ -18,10 +18,9 @@ class PoseSample:
 
 
 def path_length(samples: Iterable[PoseSample]) -> float:
-    points = list(samples)
     return sum(
         hypot(current.x_m - previous.x_m, current.y_m - previous.y_m)
-        for previous, current in pairwise(points)
+        for previous, current in pairwise(samples)
     )
 
 

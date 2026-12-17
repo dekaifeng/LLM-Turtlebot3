@@ -1,6 +1,6 @@
 # Gazebo, SLAM Toolbox, and Nav2 evaluation
 
-Phase 2 runs the official TurtleBot3 Waffle model in Gazebo Classic, builds an
+The navigation evaluation runs the official TurtleBot3 Waffle model in Gazebo Classic, builds an
 occupancy grid online with SLAM Toolbox, and sends a `NavigateToPose` goal to
 Nav2. The evaluator subscribes to `/odom`, captures action feedback, and writes
 the raw trajectory, action outcome, map geometry/coverage, PNG/YAML occupancy
